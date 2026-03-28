@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pro XO Championship + Sound</title>
+    <style>
+        :root { --primary: #6366f1; --bg: #0f172a; --text: #f8fafc; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; overflow: hidden; }
+        .screen { display: none; flex-direction: column; align-items: center; text-align: center; animation: fadeIn 0.5s ease; }
+        .active { display: flex; }
+        input { padding: 12px; margin: 10px; border-radius: 8px; border: none; width: 220px; font-size: 1rem; background: #1e293b; color: white; border: 1px solid #334155; }
+        button { padding: 12px 30px; background: var(--primary); color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; font-size: 1.1rem; transition: 0.2s; margin-top: 20px; }
+        button:hover { transform: translateY(-2px); box-shadow: 0 5px 15px rgba(99, 102, 241, 0.4); }
+        .grid { display: grid; grid-template-columns: repeat(3, 100px); grid-gap: 15px; margin: 20px 0; }
+        .cell { width: 100px; height: 100px; background: #1e293b; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 3rem; cursor: pointer; transition: 0.2s; }
+        .cell:hover { background: #334155; transform: scale(1.02); }
+        .x-color { color: #f43f5e; text-shadow: 0 0 10px rgba(244, 63, 94, 0.5); }
+        .o-color { color: #38bdf8; text-shadow: 0 0 10px rgba(56, 189, 248, 0.5); }
+        #winner-name { font-size: 3rem; margin: 20px 0; color: #fbbf24; text-shadow: 0 0 20px rgba(251, 191, 36, 0.5); }
+        .win-anim { animation: celebrate 0.8s ease infinite alternate; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes celebrate { from { transform: scale(1); } to { transform: scale(1.1); } }
+    </style>
+</head>
+<body>
+
+    <div id="start-screen" class="screen active">
+        <h1>XO Championship</h1>
+        <input type="text" id="p1-input" placeholder="Player X Name">
+        <input type="text" id="p2-input" placeholder="Player O Name">
+        <button onclick="startGame()">Start Battle</button>
+    </div>
+
+    <div id="game-screen" class="screen">
+        <div id="turn-indicator" style="font-size: 1.2rem; margin-bottom: 10px;"></div>
+        <div class="grid" id="board">
+            <div class="cell" onclick="makeMove(0)"></div>
+            <div class="cell" onclick="makeMove(1)"></div>
+            <div class="cell" onclick="makeMove(2)"></div>
+            <div class="cell" onclick="makeMove(3)"></div>
+            <div class="cell" onclick="makeMove(4)"></div>
+            <div class="cell" onclick="makeMove(5)"></div>
+            <div class="cell" onclick="makeMove(6)"></div>
+            <div class="cell" onclick="makeMove(7)"></div>
+            <div class="cell" onclick="makeMove(8)"></div>
+        </div>
+    </div>
+
+    <div id="win-screen" class="screen">
+        <h1 style="color: #6366f1;">VICTORY!</h1>
+        <div id="winner-name" class="win-anim"></div>
+        <button onclick="resetToStart()">Play Again</button>
+    </div>
+
+    <script>
+        // --- AUDIO ENGINE ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+        function playSound(type) {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            if (type === 'click') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(400, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(10, audioCtx.currentTime + 0.1);
+                gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.1);
+            } else if (type === 'win') {
+                // Short victory melody
+                [523.25, 659.25, 783.99, 1046.50].forEach((freq, i) => {
+                    const o = audioCtx.createOscillator();
+                    const g = audioCtx.createGain();
+                    o.connect(g); g.connect(audioCtx.destination);
+                    o.frequency.setValueAtTime(freq, audioCtx.currentTime + i * 0.1);
+                    g.gain.setValueAtTime(0.1, audioCtx.currentTime + i * 0.1);
+                    g.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + i * 0.1 + 0.3);
+                    o.start(audioCtx.currentTime + i * 0.1);
+                    o.stop(audioCtx.currentTime + i * 0.1 + 0.3);
+                });
+            }
+        }
+
+        // --- GAME LOGIC ---
+        let p1Name = "Player X", p2Name = "Player O", currentPlayer = "X";
+        let board = ["", "", "", "", "", "", "", "", ""], gameActive = true;
+
+        function startGame() {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            p1Name = document.getElementById('p1-input').value || "Player X";
+            p2Name = document.getElementById('p2-input').value || "Player O";
+            updateTurnText();
+            document.getElementById('start-screen').classList.remove('active');
+            document.getElementById('game-screen').classList.add('active');
+        }
+
+        function updateTurnText() {
+            const name = (currentPlayer === "X") ? p1Name : p2Name;
+            document.getElementById('turn-indicator').innerText = `${name}'s Turn (${currentPlayer})`;
+        }
+
+        function makeMove(index) {
+            if (board[index] !== "" || !gameActive) return;
+            
+            playSound('click');
+            board[index] = currentPlayer;
+            const cells = document.querySelectorAll('.cell');
+            cells[index].innerText = currentPlayer;
+            cells[index].classList.add(currentPlayer === "X" ? "x-color" : "o-color");
+
+            checkWinner();
+        }
+
+        function checkWinner() {
+            const wins = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+            for (let combo of wins) {
+                const [a, b, c] = combo;
+                if (board[a] && board[a] === board[b] && board[a] === board[c]) {
+                    playSound('win');
+                    endGame((currentPlayer === "X") ? p1Name : p2Name);
+                    return;
+                }
+            }
+            if (!board.includes("")) { endGame("It's a Draw!"); return; }
+            currentPlayer = (currentPlayer === "X") ? "O" : "X";
+            updateTurnText();
+        }
+
+        function endGame(winner) {
+            gameActive = false;
+            document.getElementById('winner-name').innerText = winner === "It's a Draw!" ? winner : `🏆 ${winner} 🏆`;
+            setTimeout(() => {
+                document.getElementById('game-screen').classList.remove('active');
+                document.getElementById('win-screen').classList.add('active');
+            }, 600);
+        }
+
+        function resetToStart() {
+            location.reload(); // Simplest way to reset everything
+        }
+    </script>
+</body>
+</html>
